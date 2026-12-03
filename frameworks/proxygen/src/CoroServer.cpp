@@ -622,7 +622,6 @@ HTTPServer::Config quicConfig(size_t threads) {
   transport.maxCwndInMss = quic::kLargeMaxCwndInMss;
   transport.batchingMode = quic::QuicBatchingMode::BATCHING_MODE_GSO;
   transport.maxBatchSize = 48;
-  transport.dataPathType = quic::DataPathType::ContinuousMemory;
   transport.writeConnectionDataPacketsLimit = 48;
   return config;
 }

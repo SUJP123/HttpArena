@@ -40,8 +40,8 @@ being benchmarked stays idle. Size the two pools with `PROXYGEN_THREADS` and
 
 HTTP/2 advertises 1024 concurrent streams with a 1 MiB stream window and a
 10 MiB connection window. HTTP/3 mirrors Proxygen's coroutine benchmark
-settings: GSO batches of 48 packets, continuous-memory writes, a large
-congestion window and a 48-packet connection write limit.
+settings: GSO batches of 48 packets, a large congestion window and a 48-packet
+connection write limit.
 
 `/delay/{ms}` suspends the handler on a `folly::coro::Baton` posted by a
 `folly::AsyncTimeout` on the session's EventBase, so the wait costs a timer entry

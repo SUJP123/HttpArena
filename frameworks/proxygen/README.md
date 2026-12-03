@@ -82,26 +82,29 @@ helpers both servers share, so a fix lands in both entries at once.
 ## Allocator
 
 Both images `LD_PRELOAD` mimalloc (pinned by tag in the Dockerfile). glibc malloc
-is the binding constraint on the allocation-heavy profiles — the JSON routes build
-a live `folly::dynamic` per request (up to 50 item copies plus the serialized
-string), and the coroutine server allocates a frame per event. Measured here it is
-worth roughly +41%/+82% (classic/coro) on `json-comp`.
+is the binding constraint on the allocation-heavy profiles - Proxygen allocates
+per request and per event, and the coroutine server allocates a frame per event.
+Measured here it is worth roughly +41%/+82% (classic/coro) on `json-comp`.
 `MIMALLOC_PURGE_DELAY=1` is set because the default (10 ms) retains ~17% more
 memory on `json-comp` at 16384 connections for no throughput gain; going to 0
 would cut memory 4x further but costs 44% of that profile, so it is not used.
 
 ## Image
 
-The builder tracks `ghcr.io/facebook/proxygen/base`, pinned by digest in
-`ARG PROXYGEN_BASE` so a benchmark round is reproducible — bump it deliberately
-rather than tracking `:latest`. The final stage contains only the Arena binary
-and the shared libraries `ldd` resolves for it, on a digest-pinned Ubuntu 24.04,
-running as the unprivileged `httparena` user (UID/GID 10001).
+Proxygen and its dependency tree (folly, fizz, wangle, mvfst) are built in the
+`deps` stage from a pinned upstream commit (`ARG PROXYGEN_COMMIT`), rather than
+taken from `ghcr.io/facebook/proxygen/base`. That image is built by getdeps'
+default `RelWithDebInfo` (`-O2 -g`) with GCC and no LTO; production Proxygen
+ships clang with ThinLTO and `-march`. Here every getdeps project, and the Arena
+binary, is built with clang, `CMAKE_BUILD_TYPE=Release`, ThinLTO and
+`-march=x86-64-v3`. Over a plain clang opt build that measured +14% (classic) /
++10% (coro) on h2c baseline and +5% / +1% on HTTP/1.1 baseline. getdeps pins each
+dependency's revision under `build/deps/github_hashes`, so the commit alone makes
+a round reproducible - bump it deliberately.
 
-Note that the prebuilt Proxygen, folly, fizz, wangle and mvfst libraries in the
-base image are built `RelWithDebInfo` (`-O2 -g -DNDEBUG`): `getdeps.py` defaults
-`--build-type` to `RelWithDebInfo` and Proxygen's `docker/base.Dockerfile` does
-not override it. Only this repository's translation unit is `-O3`.
+The final stage contains only the Arena binary and the shared libraries `ldd`
+resolves for it, on a digest-pinned Ubuntu 24.04, running as the unprivileged
+`httparena` user (UID/GID 10001).
 
 HttpArena mounts `/certs/server.crt`, `/certs/server.key`, `/data/dataset.json`
 and `/data/static` at runtime; no benchmark data is baked into the image.
