@@ -15,16 +15,24 @@ other pool sleeps. Size them independently with `PROXYGEN_THREADS` and
 
 | Listener | Endpoints | Subscribed profiles |
 | --- | --- | --- |
-| HTTP/1.1 `:8080` | `/baseline11`, `/pipeline`, `/json/{count}`, `/upload`, `/static/*`, `/ws` | `baseline`, `pipelined`, `limited-conn`, `json-comp`, `echo-ws`, `echo-ws-pipeline`, `echo-ws-limited` |
-| HTTP/1.1 TLS `:8081` | `/json/{count}`, `/static/*` | `json-tls`, `static-tls` |
+| HTTP/1.1 `:8080` | `/baseline11`, `/pipeline`, `/json/{count}`, `/delay/{ms}`, `/upload`, `/static/*`, `/ws` | `baseline`, `pipelined`, `limited-conn`, `latency-1m`, `latency-10k`, `connections-1m`, `async`, `json-comp`, `echo-ws`, `echo-ws-pipeline`, `echo-ws-limited` |
+| HTTP/1.1 TLS `:8081` | `/baseline11`, `/json/{count}`, `/echo`, `/static/*` | `json-tls`, `8gbit`, `connections-1m-tls`, `static-tls` |
 | h2c `:8082` | `/baseline2`, `/json/{count}` | `baseline-h2c`, `json-h2c` |
 | HTTP/2 TLS `:8443` | `/baseline2`, `/static/*` | `baseline-h2`, `static-h2` |
 | HTTP/3 QUIC `:8443` | `/baseline2`, `/static/*` | `baseline-h3`, `static-h3` |
 
-The JSON routes load the immutable dataset once, then build each requested slice
-and its derived `total` fields per request and serialize the live object with
-Folly. Uploads count bytes delivered through the body callbacks rather than
+The JSON routes parse the dataset once into typed records, then serialize each
+requested slice and its derived `total` fields per request, writing straight
+into the response buffer (strings are escaped with `folly::json::escapeString`).
+This replaced deep-copying a `folly::dynamic` per item and walking the copy with
+`folly::toJson` - about 20 allocations an item - and measured roughly 3x on
+json-h2c. Uploads count bytes delivered through the body callbacks rather than
 trusting `Content-Length`.
+
+`/delay/{ms}` answers after `ms` milliseconds from a `folly::AsyncTimeout` on the
+connection's EventBase, not the EventBase's `HHWheelTimer`, whose 10 ms tick
+would round the profile's 10 ms delay up toward 20 ms. `/echo` collects the
+request body as an IOBuf chain, without coalescing it, and sends it back.
 
 ## Static assets
 

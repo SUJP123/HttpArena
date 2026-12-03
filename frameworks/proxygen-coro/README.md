@@ -43,6 +43,12 @@ HTTP/2 advertises 1024 concurrent streams with a 1 MiB stream window and a
 settings: GSO batches of 48 packets, continuous-memory writes, a large
 congestion window and a 48-packet connection write limit.
 
+`/delay/{ms}` suspends the handler on a `folly::coro::Baton` posted by a
+`folly::AsyncTimeout` on the session's EventBase, so the wait costs a timer entry
+and no thread. The WebSocket source reads its upgraded BODY events directly
+rather than through a nested `Task` per frame, which saves a coroutine frame
+allocation on every echoed frame.
+
 ## Build
 
 This entry has no Dockerfile of its own. `build.sh` builds the
